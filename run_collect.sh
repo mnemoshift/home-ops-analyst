@@ -1,0 +1,1 @@
+uv run python scripts/collect_solar.py --interval 30 --count 0

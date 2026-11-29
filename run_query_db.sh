@@ -1,0 +1,1 @@
+sqlite3 data/home_ops.db "SELECT recorded_at, grid_power_w, battery_soc_pct, grid_v_l1 FROM solar_metrics;"

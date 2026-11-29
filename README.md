@@ -1,0 +1,46 @@
+# Home Ops Analyst (Google ADK — Projekt 1)
+
+Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.15+)**, podpięty do bazy **SQLite** z realnymi danymi operacyjnymi z domu (telemetria fotowoltaiki Solplanet, a docelowo pogoda Open-Meteo i monitoring sieci).
+
+## Architektura i aktualny stan
+
+- **Kolektor danych:** `scripts/collect_solar.py` pobiera dane z lokalnego falownika/licznika/baterii Solplanet (`192.168.200.200:8484`), waliduje przez **Pydantic v2** i zapisuje do `data/home_ops.db` (tabela `solar_metrics`).
+- **Agent ADK:** `home_ops_analyst/agent.py` (`LlmAgent`) + narzędzia w `home_ops_analyst/tools.py`:
+  - `get_database_schema()` — odczyt schematu tabel SQLite.
+  - `run_sql_query(query, tool_context)` — wykonuje `SELECT`, zapisuje pełny wynik do `tool_context.state["temp:last_query_rows"]`, a do LLM zwraca tylko metadane i 3 przykładowe wiersze.
+  - `compute_column_stats(column_name, tool_context)` — liczy deterministyczne statystyki (`min`, `max`, `mean`, `median`, `stdev`) z `temp:last_query_rows`.
+- **Guardrails:** `home_ops_analyst/callbacks.py` (`sql_safety_guardrail` podpięty jako `before_tool_callback`) deterministycznie blokuje zapytania inne niż pojedynczy `SELECT`/`WITH` oraz zakazane słowa kluczowe (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, itp.).
+
+## Dziennik decyzji architektonicznych (Decision Log)
+
+| Data | Decyzja | Powód / Kontekst |
+| :--- | :--- | :--- |
+| 2026-11-23 | **Start od `solar_metrics` (Solplanet LAN)** | Realne dane z falownika/licznika/baterii (`device=2,3,4` na `192.168.200.200:8484`), znormalizowane do czytelnych kolumn z jednostkami w SQLite. |
+| 2026-11-23 | **Przekazywanie danych przez `temp:` w `ToolContext.state`** | Unikanie zapychania promptu LLM surowymi wierszami SQL i eliminacja halucynacji arytmetycznych; prefiks `temp:` czyści bufor po zakończeniu tury. |
+| 2026-11-24 | **Deterministyczny `before_tool_callback`** | Instrukcja w prompcie jest probabilistyczna; callback w Pythonie daje twardą gwarancję read-only (short-circuit przed dotknięciem SQLite). |
+| 2026-11-29 | **Przejście na lokalną Ollamę przez `LiteLlm`** | Częste błędy `503 UNAVAILABLE` (high demand) w Google AI Studio spowalniały development. `LiteLlm` w ADK pozwala przełączać się między lokalną Ollamą (`ollama_chat/...`) a chmurowym Gemini bez zmiany logiki agenta. |
+
+## Uruchamianie
+
+```bash
+# Zbieranie danych z falownika w tle
+uv run python scripts/collect_solar.py --interval 30 --count 0
+
+# Uruchomienie ADK Web UI
+uv run adk web
+```
+
+### Przełączanie modelu (`.env`)
+
+- **Lokalna Ollama (przez LiteLLM):**
+  ```env
+  LLM_PROVIDER=ollama
+  OLLAMA_MODEL=qwen3:14b-q4_K_M
+  OLLAMA_API_BASE=http://localhost:11434
+  ```
+- **Google AI Studio (Gemini):**
+  ```env
+  LLM_PROVIDER=gemini
+  GOOGLE_MODEL_NAME=gemini-2.5-flash
+  GOOGLE_API_KEY=...
+  ```

@@ -3,21 +3,30 @@ import os
 from dotenv import load_dotenv
 from google.adk.agents import LlmAgent
 from google.adk.models import Gemini
+from google.adk.models.lite_llm import LiteLlm
 from google.genai import types
 
 from .callbacks import sql_safety_guardrail
 from .tools import compute_column_stats, get_database_schema, run_sql_query
 
 load_dotenv()
-model_name = os.getenv("GOOGLE_MODEL_NAME")
 
 # Retry options help avoid the occasional error from popular models
 # receiving too many requests at once.
 RETRY_OPTIONS = types.HttpRetryOptions(initial_delay=1, max_delay=3, attempts=30)
 
+def build_model() -> Gemini | LiteLlm:
+    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
+    if provider == "ollama":
+        ollama_model = os.getenv("OLLAMA_MODEL", "qwen3:14b-q4_K_M")
+        return LiteLlm(model=f"ollama_chat/{ollama_model}")
+
+    model_name = os.getenv("GOOGLE_MODEL", "gemini-2.5-flash")
+    return Gemini(model=model_name, retry_options=RETRY_OPTIONS)
+
 root_agent = LlmAgent(
     name="home_ops_analyst",
-    model=Gemini(model=model_name, retry_options=RETRY_OPTIONS),
+    model=build_model(),
     description="Home Ops Telemetry Data & Ops Analyst for SQLite metrics.",
     instruction=(
         "You are a Home Ops Telemetry analyst. "

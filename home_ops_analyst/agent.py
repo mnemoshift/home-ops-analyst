@@ -1,12 +1,15 @@
 import os
 
 from dotenv import load_dotenv
+from google.adk import Workflow
 from google.adk.agents import LlmAgent
+from google.adk.workflow import START
 from google.adk.models import Gemini
 from google.adk.models.lite_llm import LiteLlm
 from google.genai import types
 
 from .callbacks import sql_safety_guardrail
+from .schemas import AnalysisReport
 from .tools import compute_column_stats, get_database_schema, run_sql_query
 
 load_dotenv()
@@ -24,19 +27,39 @@ def build_model() -> Gemini | LiteLlm:
     model_name = os.getenv("GOOGLE_MODEL", "gemini-2.5-flash")
     return Gemini(model=model_name, retry_options=RETRY_OPTIONS)
 
-root_agent = LlmAgent(
-    name="home_ops_analyst",
+sql_analyst = LlmAgent(
+    name="sql_analyst",
     model=build_model(),
-    description="Home Ops Telemetry Data & Ops Analyst for SQLite metrics.",
+    description="Inspects SQLite schema, runs safe SELECT queries, and computes statistics.",
     instruction=(
         "You are a Home Ops Telemetry analyst. "
         "Always inspect the database schema first using get_database_schema before writing SQL. "
         "Use run_sql_query to fetch relevant data, then use compute_column_stats for numeric aggregations "
         "instead of calculating statistics manually. "
-        "Answer concisely in Polish based strictly on tool outputs."
+        "Provide all exact computed numbers, the executed SQL query, and any warnings or blocked attempts."
     ),
     tools=[get_database_schema, run_sql_query, compute_column_stats],
+    output_key="raw_analysis",
     before_tool_callback=sql_safety_guardrail,
 )
 
+report_formatter = LlmAgent(
+    name="report_formatter",
+    model=build_model(),
+    description="Formats raw telemetry analysis into a strict Pydantic AnalysisReport JSON.",
+    instruction=(
+        "Convert the following raw analysis into a strict JSON matching the AnalysisReport schema. "
+        "Write summary_pl in concise Polish. Do not invent any numbers.\n\n"
+        "Raw analysis:\n{raw_analysis}"
+    ),
+    output_schema=AnalysisReport,
+    output_key="latest_report",
+)
 
+root_agent = Workflow(
+    name="home_ops_analyst",
+    description="Home Ops Telemetry Data & Ops Analyst pipeline (SQL analysis -> JSON report).",
+    edges=[
+        (START, sql_analyst, report_formatter),
+    ]
+)

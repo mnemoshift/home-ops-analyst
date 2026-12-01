@@ -19,6 +19,7 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 | 2026-11-23 | **Przekazywanie danych przez `temp:` w `ToolContext.state`** | Unikanie zapychania promptu LLM surowymi wierszami SQL i eliminacja halucynacji arytmetycznych; prefiks `temp:` czyści bufor po zakończeniu tury. |
 | 2026-11-24 | **Deterministyczny `before_tool_callback`** | Instrukcja w prompcie jest probabilistyczna; callback w Pythonie daje twardą gwarancję read-only (short-circuit przed dotknięciem SQLite). |
 | 2026-11-29 | **Przejście na lokalną Ollamę przez `LiteLlm`** | Częste błędy `503 UNAVAILABLE` (high demand) w Google AI Studio spowalniały development. `LiteLlm` w ADK pozwala przełączać się między lokalną Ollamą (`ollama_chat/...`) a chmurowym Gemini bez zmiany logiki agenta. |
+| 2026-12-01 | **Rozdzielenie na ADK 2.0 `Workflow` (`sql_analyst` → `report_formatter`)** | Łączenie `tools` i `output_schema` na jednym `LlmAgent` powodowało kolizję trybu JSON z tool callingiem w Ollamie/LiteLLM. Zamiast przestarzałego `SequentialAgent` użyliśmy grafowego `Workflow(edges=[(START, sql_analyst, report_formatter)])` z przekazywaniem danych przez `output_key` (`raw_analysis` → `latest_report`). |
 
 ## Uruchamianie
 

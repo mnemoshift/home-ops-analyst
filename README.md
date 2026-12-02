@@ -20,6 +20,8 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 | 2026-11-24 | **Deterministyczny `before_tool_callback`** | Instrukcja w prompcie jest probabilistyczna; callback w Pythonie daje twardą gwarancję read-only (short-circuit przed dotknięciem SQLite). |
 | 2026-11-29 | **Przejście na lokalną Ollamę przez `LiteLlm`** | Częste błędy `503 UNAVAILABLE` (high demand) w Google AI Studio spowalniały development. `LiteLlm` w ADK pozwala przełączać się między lokalną Ollamą (`ollama_chat/...`) a chmurowym Gemini bez zmiany logiki agenta. |
 | 2026-12-01 | **Rozdzielenie na ADK 2.0 `Workflow` (`sql_analyst` → `report_formatter`)** | Łączenie `tools` i `output_schema` na jednym `LlmAgent` powodowało kolizję trybu JSON z tool callingiem w Ollamie/LiteLLM. Zamiast przestarzałego `SequentialAgent` użyliśmy grafowego `Workflow(edges=[(START, sql_analyst, report_formatter)])` z przekazywaniem danych przez `output_key` (`raw_analysis` → `latest_report`). |
+| 2026-12-02 | **Powrót do pojedynczego `root_agent` na modelu 27B + `workflow.py` jako referencja** | Na silniejszym lokalnym modelu (`qwen38-abliterated:27b-q6k-64k`, `think: low`) pojedynczy `LlmAgent` poprawnie obsługuje `tools` + `output_schema` przez wbudowane narzędzie ADK `set_model_response`, eliminując „głuchy telefon” i dodatkowe wywołanie LLM. Wersję 2-agentowego `Workflow` zachowano w `home_ops_analyst/workflow.py`. |
+| 2026-12-02 | **Ewaluacja `adk eval` z `match_type: IN_ORDER`** | Domyślny tryb `EXACT` odrzucał poprawne przebiegi z powodu wstrzykiwanego `set_model_response` oraz drobnych wariantów SQL (`WHERE ... IS NOT NULL`). Zastosowano `IN_ORDER` w `evals/test_config.json` i 5-przypadkowy Golden Dataset w `evals/home_ops.evalset.json`. |
 
 ## Uruchamianie
 

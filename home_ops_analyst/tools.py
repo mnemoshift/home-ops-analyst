@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import statistics
 from pathlib import Path
@@ -5,7 +6,7 @@ from typing import Any
 
 from google.adk.tools import ToolContext
 
-DB_PATH = Path("data/home_ops.db")
+DB_PATH = Path(os.getenv("DB_PATH", "data/home_ops.db"))
 
 def get_database_schema() -> dict[str, Any]:
     """Return all tables and their columns from the Home Ops SQLite database."""

@@ -1,4 +1,5 @@
 import argparse
+import os
 import signal
 import sqlite3
 import time
@@ -9,10 +10,10 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, Field
 
-SOLPLANET_HOST = "http://192.168.200.200:8484"
-SOLPLANET_SN = "YOUR_INVERTER_SN"
+SOLPLANET_HOST = os.getenv("SOLPLANET_HOST", "http://192.168.200.200:8484")
+SOLPLANET_SN = os.getenv("SOLPLANET_SN", "YOUR_INVERTER_SN")
 
-DEFAULT_DB_PATH = Path("data/home_ops.db")
+DEFAULT_DB_PATH = Path(os.getenv("DB_PATH", "data/home_ops.db"))
 
 class InverterRaw(BaseModel):
     pac: int
@@ -79,6 +80,8 @@ CREATE INDEX IF NOT EXISTS idx_solar_metrics_recorded_at
 """
 
 def init_db(conn: sqlite3.Connection) -> None:
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
     conn.executescript(CREATE_TABLE_SQL)
     conn.commit()
 

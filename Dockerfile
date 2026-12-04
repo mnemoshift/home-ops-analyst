@@ -20,3 +20,4 @@ RUN mkdir -p /app/data
 
 # Domyślny PATH z venv
 ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=1

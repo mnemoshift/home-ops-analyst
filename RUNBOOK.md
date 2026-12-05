@@ -125,18 +125,23 @@ uv run pytest
 
 Rzadkie kolektory batchowe (jak `scripts/collect_weather.py`) uruchamiamy wewnątrz już działającego kontenera `collector` — dzięki temu używają tej samej ścieżki `DB_PATH=/app/data/home_ops.db` z `.env` i unikają błędu `sqlite3.OperationalError: attempt to write a readonly database` (kontener domyślnie tworzy plik `home_ops.db` jako `root:root`).
 
-### Jednorazowy backfill (np. 14 dni historii + 48h prognozy)
+### Jednorazowy backfill (np. 14 dni historii pogody + ceny PSE RCE)
 ```bash
 docker compose exec collector python scripts/collect_weather.py
+docker compose exec collector python scripts/collect_pse.py
 ```
 
 ### Harmonogram `cron` na malince (`crontab -e`)
 ```cron
 # Pogoda i nasłonecznienie (Open-Meteo) — co godzinę, 5 min po pełnej godzinie
 5 * * * * cd /home/jarek/projects/home-ops-analyst && docker compose exec -T collector python scripts/collect_weather.py --past-days 2 --forecast-days 2 >> /home/jarek/data/home-ops-analyst/weather_cron.log 2>&1
+
+# Ceny rynkowe energii RCE (PSE) — raz dziennie o 14:30 (po publikacji cen na jutro)
+30 14 * * * cd /home/jarek/projects/home-ops-analyst && docker compose exec -T collector python scripts/collect_pse.py >> /home/jarek/data/home-ops-analyst/pse_cron.log 2>&1
 ```
 
 ### Weryfikacja logów crona
 ```bash
 tail -n 20 /home/jarek/data/home-ops-analyst/weather_cron.log
+tail -n 20 /home/jarek/data/home-ops-analyst/pse_cron.log
 ```

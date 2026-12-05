@@ -12,6 +12,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 # Potem reszta kodu i instalacja projektu
 COPY home_ops_analyst ./home_ops_analyst
 COPY scripts ./scripts
+COPY config ./config
 COPY README.md ./
 RUN uv sync --frozen --no-dev
 

@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 
 OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
-DEFAULT_DB_PATH = Path(os.getenv("DB_PATH", "data/home_ops.db"))
+DEFAULT_DB_PATH = "data/home_ops.db"
 
 class HourlyPayload(BaseModel):
     time: list[str]
@@ -90,7 +90,7 @@ def save_weather(conn: sqlite3.Connection, payload: HourlyPayload) -> int:
 def main() -> None:
     load_dotenv()
     parser = argparse.ArgumentParser(description="Collect Open-Meteo hourly weather to SQLite.")
-    parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
+    parser.add_argument("--db", type=Path, default=Path(os.getenv("DB_PATH", DEFAULT_DB_PATH)))
     parser.add_argument("--lat", type=float, default=float(os.getenv("WEATHER_LAT", "50.0647")))
     parser.add_argument("--lon", type=float, default=float(os.getenv("WEATHER_LON", "19.9450")))
     parser.add_argument("--past-days", type=int, default=14)

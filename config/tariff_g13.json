@@ -1,0 +1,54 @@
+{
+  "tariff_name": "Tauron G13",
+  "currency": "PLN",
+  "vat_rate": 0.23,
+  "vat_included": true,
+  "effective_year": 2026,
+  "notes": "Dokladne stawki zmienne brutto (VAT 23%) wyliczone z faktury Tauron G13 (10.2026): energia czynna + skladnik sieciowy zmienny + jakosciowa (0.03320) + OZE (0.00730) + kogeneracyjna (0.00300) netto * 1.23.",
+  "battery_round_trip_efficiency": 0.88,
+  "zones": {
+    "peak_afternoon": {
+      "tauron_code": 1,
+      "label_pl": "Szczyt popołudniowy",
+      "energy_brutto_pln_kwh": 0.9631,
+      "distribution_var_brutto_pln_kwh": 0.5330,
+      "total_pln_kwh": 1.4960
+    },
+    "peak_morning": {
+      "tauron_code": 3,
+      "label_pl": "Szczyt przedpołudniowy",
+      "energy_brutto_pln_kwh": 0.5803,
+      "distribution_var_brutto_pln_kwh": 0.3245,
+      "total_pln_kwh": 0.9048
+    },
+    "offpeak": {
+      "tauron_code": 4,
+      "label_pl": "Pozostałe godziny doby (noc / środek dnia / weekendy i święta)",
+      "energy_brutto_pln_kwh": 0.5240,
+      "distribution_var_brutto_pln_kwh": 0.1017,
+      "total_pln_kwh": 0.6257
+    }
+  },
+  "schedule_local_time": {
+    "summer": {
+      "months": [4, 5, 6, 7, 8, 9],
+      "workdays": [
+        {"start": "07:00", "end": "13:00", "zone": "peak_morning"},
+        {"start": "13:00", "end": "19:00", "zone": "offpeak"},
+        {"start": "19:00", "end": "22:00", "zone": "peak_afternoon"},
+        {"start": "22:00", "end": "07:00", "zone": "offpeak"}
+      ],
+      "weekends_and_holidays": "offpeak"
+    },
+    "winter": {
+      "months": [10, 11, 12, 1, 2, 3],
+      "workdays": [
+        {"start": "07:00", "end": "13:00", "zone": "peak_morning"},
+        {"start": "13:00", "end": "16:00", "zone": "offpeak"},
+        {"start": "16:00", "end": "21:00", "zone": "peak_afternoon"},
+        {"start": "21:00", "end": "07:00", "zone": "offpeak"}
+      ],
+      "weekends_and_holidays": "offpeak"
+    }
+  }
+}

@@ -118,3 +118,25 @@ uv run pytest
 # Sprawdzenie dostępnych modeli
 ./run_check_models.sh
 ```
+
+---
+
+## 6. Kolektory batchowe (`cron` + `docker compose exec -T`)
+
+Rzadkie kolektory batchowe (jak `scripts/collect_weather.py`) uruchamiamy wewnątrz już działającego kontenera `collector` — dzięki temu używają tej samej ścieżki `DB_PATH=/app/data/home_ops.db` z `.env` i unikają błędu `sqlite3.OperationalError: attempt to write a readonly database` (kontener domyślnie tworzy plik `home_ops.db` jako `root:root`).
+
+### Jednorazowy backfill (np. 14 dni historii + 48h prognozy)
+```bash
+docker compose exec collector python scripts/collect_weather.py
+```
+
+### Harmonogram `cron` na malince (`crontab -e`)
+```cron
+# Pogoda i nasłonecznienie (Open-Meteo) — co godzinę, 5 min po pełnej godzinie
+5 * * * * cd /home/jarek/projects/home-ops-analyst && docker compose exec -T collector python scripts/collect_weather.py --past-days 2 --forecast-days 2 >> /home/jarek/data/home-ops-analyst/weather_cron.log 2>&1
+```
+
+### Weryfikacja logów crona
+```bash
+tail -n 20 /home/jarek/data/home-ops-analyst/weather_cron.log
+```

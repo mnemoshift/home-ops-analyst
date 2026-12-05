@@ -4,11 +4,14 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 
 ## Architektura i aktualny stan
 
-- **Kolektor danych:** `scripts/collect_solar.py` pobiera dane z lokalnego falownika/licznika/baterii Solplanet (`192.168.200.200:8484`), waliduje przez **Pydantic v2** i zapisuje do `data/home_ops.db` (tabela `solar_metrics`).
+- **Kolektory danych:**
+  - `scripts/collect_solar.py` — ciągły kolektor (pętla) pobierający dane z lokalnego falownika/licznika/baterii Solplanet (`192.168.200.200:8484`), waliduje przez **Pydantic v2** i zapisuje do `solar_metrics`.
+  - `scripts/collect_weather.py` — idempotentny kolektor batchowy (`UPSERT` w UTC) pobierający historię i 48h prognozy pogody/nasłonecznienia z **Open-Meteo** do tabeli `weather_hourly`.
 - **Agent ADK:** `home_ops_analyst/agent.py` (`LlmAgent`) + narzędzia w `home_ops_analyst/tools.py`:
   - `get_database_schema()` — odczyt schematu tabel SQLite.
-  - `run_sql_query(query, tool_context)` — wykonuje `SELECT`, zapisuje pełny wynik do `tool_context.state["temp:last_query_rows"]`, a do LLM zwraca tylko metadane i 3 przykładowe wiersze.
+  - `run_sql_query(query, tool_context)` — wykonuje `SELECT`, zapisuje pełny wynik do `tool_context.state["temp:last_query_rows"]`, a do LLM zwraca tylko metadane i próbkę wierszy.
   - `compute_column_stats(column_name, tool_context)` — liczy deterministyczne statystyki (`min`, `max`, `mean`, `median`, `stdev`) z `temp:last_query_rows`.
+  - `compute_correlation(column_x, column_y, tool_context)` — liczy korelację Pearsona między dwiema kolumnami numerycznymi z `temp:last_query_rows`.
 - **Guardrails:** `home_ops_analyst/callbacks.py` (`sql_safety_guardrail` podpięty jako `before_tool_callback`) deterministycznie blokuje zapytania inne niż pojedynczy `SELECT`/`WITH` oraz zakazane słowa kluczowe (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, itp.).
 
 ## Dziennik decyzji architektonicznych (Decision Log)
@@ -22,6 +25,7 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 | 2026-12-01 | **Rozdzielenie na ADK 2.0 `Workflow` (`sql_analyst` → `report_formatter`)** | Łączenie `tools` i `output_schema` na jednym `LlmAgent` powodowało kolizję trybu JSON z tool callingiem w Ollamie/LiteLLM. Zamiast przestarzałego `SequentialAgent` użyliśmy grafowego `Workflow(edges=[(START, sql_analyst, report_formatter)])` z przekazywaniem danych przez `output_key` (`raw_analysis` → `latest_report`). |
 | 2026-12-02 | **Powrót do pojedynczego `root_agent` na modelu 27B + `workflow.py` jako referencja** | Na silniejszym lokalnym modelu (`qwen38-abliterated:27b-q6k-64k`, `think: low`) pojedynczy `LlmAgent` poprawnie obsługuje `tools` + `output_schema` przez wbudowane narzędzie ADK `set_model_response`, eliminując „głuchy telefon” i dodatkowe wywołanie LLM. Wersję 2-agentowego `Workflow` zachowano w `home_ops_analyst/workflow.py`. |
 | 2026-12-02 | **Ewaluacja `adk eval` z `match_type: IN_ORDER`** | Domyślny tryb `EXACT` odrzucał poprawne przebiegi z powodu wstrzykiwanego `set_model_response` oraz drobnych wariantów SQL (`WHERE ... IS NOT NULL`). Zastosowano `IN_ORDER` w `evals/test_config.json` i 5-przypadkowy Golden Dataset w `evals/home_ops.evalset.json`. |
+| 2026-12-05 | **Milestone 1 (`v1.1.0`): `weather_hourly` (Open-Meteo) jako batch przez `docker compose exec -T`** | Dane godzinowe w UTC (`UPSERT` na `recorded_at PRIMARY KEY`) spójne z `solar_metrics`. Uruchamianie skryptów batchowych z `cron` wewnątrz działającego kontenera `collector` zachowuje jedno źródło prawdy (`DB_PATH=/app/data/home_ops.db`) i eliminuje konflikty uprawnień `root:root` vs host na SQLite. |
 
 ## Uruchamianie
 

@@ -1,6 +1,8 @@
+import json
 import os
 import sqlite3
 import statistics
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +46,7 @@ def run_sql_query(query: str, tool_context: ToolContext) -> dict[str, Any]:
         "status": "ok",
         "row_count": len(rows),
         "columns": columns,
-        "sample_rows": rows[:3],
+        "sample_rows": rows if len(rows) <= 25 else rows[:3],
     }
 
 
@@ -131,4 +133,75 @@ def compute_correlation(
         "column_y": column_y,
         "pair_count": len(pairs),
         "pearson_r": round(r, 4),
+    }
+
+TARIFF_CONFIG_PATH = Path("config/tariff_g13.json")
+
+
+def evaluate_g13_arbitrage(
+    battery_efficiency: float | None = None,
+    offpeak_pln_kwh: float | None = None,
+    peak_morning_pln_kwh: float | None = None,
+    peak_afternoon_pln_kwh: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate if charging the home battery from the grid in G13 off-peak is profitable.
+
+    Loads Tauron G13 tariff zones, summer/winter schedule, and default battery round-trip
+    efficiency from config/tariff_g13.json. Optional arguments allow what-if analysis.
+
+    Args:
+        battery_efficiency: Override round-trip battery efficiency (0.1 to 1.0, e.g. 0.88).
+        offpeak_pln_kwh: Override G13 off-peak total price [PLN/kWh].
+        peak_morning_pln_kwh: Override G13 morning peak total price [PLN/kWh].
+        peak_afternoon_pln_kwh: Override G13 afternoon peak total price [PLN/kWh].
+    """
+    if not TARIFF_CONFIG_PATH.exists():
+        return {"status": "error", "message": f"Tariff config not found at {TARIFF_CONFIG_PATH}"}
+
+    cfg = json.loads(TARIFF_CONFIG_PATH.read_text(encoding="utf-8"))
+    zones = cfg["zones"]
+
+    offpeak = offpeak_pln_kwh if offpeak_pln_kwh is not None else float(zones["offpeak"]["total_pln_kwh"])
+    peak_am = (
+        peak_morning_pln_kwh
+        if peak_morning_pln_kwh is not None
+        else float(zones["peak_morning"]["total_pln_kwh"])
+    )
+    peak_pm = (
+        peak_afternoon_pln_kwh
+        if peak_afternoon_pln_kwh is not None
+        else float(zones["peak_afternoon"]["total_pln_kwh"])
+    )
+    eff = (
+        battery_efficiency
+        if battery_efficiency is not None
+        else float(cfg.get("battery_round_trip_efficiency", 0.88))
+    )
+
+    if not (0.1 <= eff <= 1.0):
+        return {"status": "error", "message": "battery_efficiency must be between 0.1 and 1.0."}
+
+    month = date.today().month
+    season = "summer" if month in cfg["schedule_local_time"]["summer"]["months"] else "winter"
+    effective_stored_cost = round(offpeak / eff, 4)
+    margin_am = round(peak_am - effective_stored_cost, 4)
+    margin_pm = round(peak_pm - effective_stored_cost, 4)
+
+    return {
+        "status": "ok",
+        "tariff": cfg["tariff_name"],
+        "active_season": season,
+        "workday_schedule": cfg["schedule_local_time"][season]["workdays"],
+        "weekends_and_holidays": "offpeak (all day)",
+        "inputs": {
+            "offpeak_pln_kwh": offpeak,
+            "peak_morning_pln_kwh": peak_am,
+            "peak_afternoon_pln_kwh": peak_pm,
+            "battery_efficiency": eff,
+        },
+        "effective_stored_cost_pln_kwh": effective_stored_cost,
+        "morning_peak_margin_pln_kwh": margin_am,
+        "afternoon_peak_margin_pln_kwh": margin_pm,
+        "profitable_for_morning_peak": margin_am > 0,
+        "profitable_for_afternoon_peak": margin_pm > 0,
     }

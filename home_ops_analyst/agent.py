@@ -11,6 +11,7 @@ from .schemas import AnalysisReport
 from .tools import (
     compute_column_stats,
     compute_correlation,
+    evaluate_g13_arbitrage,
     get_database_schema,
     run_sql_query,
 )
@@ -43,8 +44,8 @@ root_agent = LlmAgent(
         "instead of calculating statistics manually. "
         "Answer concisely in Polish based strictly on tool outputs."
     ),
-    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation],
+    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation, evaluate_g13_arbitrage],
     before_tool_callback=sql_safety_guardrail,
-    output_schema=AnalysisReport,
+    # output_schema=AnalysisReport,
     output_key="latest_report",
 )

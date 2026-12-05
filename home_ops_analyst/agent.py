@@ -8,7 +8,12 @@ from google.genai import types
 
 from .callbacks import sql_safety_guardrail
 from .schemas import AnalysisReport
-from .tools import compute_column_stats, get_database_schema, run_sql_query
+from .tools import (
+    compute_column_stats,
+    compute_correlation,
+    get_database_schema,
+    run_sql_query,
+)
 
 load_dotenv()
 
@@ -38,7 +43,7 @@ root_agent = LlmAgent(
         "instead of calculating statistics manually. "
         "Answer concisely in Polish based strictly on tool outputs."
     ),
-    tools=[get_database_schema, run_sql_query, compute_column_stats],
+    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation],
     before_tool_callback=sql_safety_guardrail,
     output_schema=AnalysisReport,
     output_key="latest_report",

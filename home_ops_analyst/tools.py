@@ -79,3 +79,56 @@ def compute_column_stats(column_name: str, tool_context: ToolContext) -> dict[st
         "median": round(statistics.median(values), 3),
         "stdev": round(statistics.stdev(values), 3) if len(values) > 1 else 0.0,
     }
+
+
+def compute_correlation(
+    column_x: str,
+    column_y: str,
+    tool_context: ToolContext,
+) -> dict[str, Any]:
+    """Compute Pearson correlation between two numeric columns from the last SQL query result.
+
+    Args:
+        column_x: Name of the first numeric column in the last query result.
+        column_y: Name of the second numeric column in the last query result.
+    """
+    rows: list[dict[str, Any]] = tool_context.state.get("temp:last_query_rows", [])
+    if not rows:
+        return {
+            "status": "error",
+            "message": "No query results in state. Run run_sql_query first.",
+        }
+
+    pairs = [
+        (float(r[column_x]), float(r[column_y]))
+        for r in rows
+        if column_x in r
+        and column_y in r
+        and r[column_x] is not None
+        and r[column_y] is not None
+    ]
+    if len(pairs) < 2:
+        return {
+            "status": "error",
+            "message": f"Need at least 2 valid numeric pairs for '{column_x}' and '{column_y}'.",
+        }
+
+    xs, ys = zip(*pairs)
+    if len(set(xs)) < 2 or len(set(ys)) < 2:
+        return {
+            "status": "ok",
+            "column_x": column_x,
+            "column_y": column_y,
+            "pair_count": len(pairs),
+            "pearson_r": None,
+            "note": "Constant values in at least one column; correlation is undefined.",
+        }
+
+    r = statistics.correlation(xs, ys)
+    return {
+        "status": "ok",
+        "column_x": column_x,
+        "column_y": column_y,
+        "pair_count": len(pairs),
+        "pearson_r": round(r, 4),
+    }

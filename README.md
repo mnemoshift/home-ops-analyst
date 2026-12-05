@@ -25,6 +25,8 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 
 ## Uruchamianie
 
+Pełna ściągawka operacyjna (Docker Compose, logi, przeładowanie `.env`, dostęp z sieci lokalnej, baza SQLite): zobacz [RUNBOOK.md](RUNBOOK.md).
+
 ```bash
 # Zbieranie danych z falownika w tle
 uv run python scripts/collect_solar.py --interval 30 --count 0

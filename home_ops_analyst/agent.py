@@ -9,6 +9,7 @@ from google.genai import types
 from .callbacks import sql_safety_guardrail
 from .schemas import AnalysisReport
 from .tools import (
+    build_daily_energy_plan,
     compute_column_stats,
     compute_correlation,
     evaluate_g13_arbitrage,
@@ -43,8 +44,12 @@ root_agent = LlmAgent(
         "Use run_sql_query to fetch relevant data, then use compute_column_stats for numeric aggregations "
         "instead of calculating statistics manually. "
         "Answer concisely in Polish based strictly on tool outputs."
+        "Domain rules: Grid IMPORT is billed strictly under Tauron G13 zones (never PSE RCE). "
+        "PV EXPORT to the grid is billed under PSE RCE prices. "
+        "For daily planning questions (battery, PV priority, heat pump/CWU schedule), "
+        "always call build_daily_energy_plan first. "
     ),
-    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation, evaluate_g13_arbitrage],
+    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation, evaluate_g13_arbitrage, build_daily_energy_plan],
     before_tool_callback=sql_safety_guardrail,
     # output_schema=AnalysisReport,
     output_key="latest_report",

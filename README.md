@@ -15,6 +15,7 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
   - `compute_column_stats(column_name, tool_context)` — liczy deterministyczne statystyki (`min`, `max`, `mean`, `median`, `stdev`) z `temp:last_query_rows`.
   - `compute_correlation(column_x, column_y, tool_context)` — liczy korelację Pearsona między dwiema kolumnami numerycznymi z `temp:last_query_rows`.
   - `evaluate_g13_arbitrage(...)` — deterministyczny kalkulator opłacalności arbitrażu G13 (uwzględniający sprawność baterii i sezon lato/zima z `config/tariff_g13.json`).
+  - `build_daily_energy_plan(target_date, backup_soc_floor_pct)` — deterministyczny planer dobowy łączący G13 (import), Open-Meteo (PV) i PSE RCE (eksport) z osobnym planem dla baterii, PV i pompy ciepła/CWU.
 - **Guardrails:** `home_ops_analyst/callbacks.py` (`sql_safety_guardrail` podpięty jako `before_tool_callback`) deterministycznie blokuje zapytania inne niż pojedynczy `SELECT`/`WITH` oraz zakazane słowa kluczowe (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, itp.).
 
 ## Dziennik decyzji architektonicznych (Decision Log)
@@ -30,6 +31,7 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 | 2026-12-02 | **Ewaluacja `adk eval` z `match_type: IN_ORDER`** | Domyślny tryb `EXACT` odrzucał poprawne przebiegi z powodu wstrzykiwanego `set_model_response` oraz drobnych wariantów SQL (`WHERE ... IS NOT NULL`). Zastosowano `IN_ORDER` w `evals/test_config.json` i 5-przypadkowy Golden Dataset w `evals/home_ops.evalset.json`. |
 | 2026-12-05 | **Milestone 1 (`v1.1.0`): `weather_hourly` (Open-Meteo) jako batch przez `docker compose exec -T`** | Dane godzinowe w UTC (`UPSERT` na `recorded_at PRIMARY KEY`) spójne z `solar_metrics`. Uruchamianie skryptów batchowych z `cron` wewnątrz działającego kontenera `collector` zachowuje jedno źródło prawdy (`DB_PATH=/app/data/home_ops.db`) i eliminuje konflikty uprawnień `root:root` vs host na SQLite. |
 | 2026-12-05 | **Milestone 2 (`v1.2.0`): Ceny PSE RCE + konfiguracja Tauron G13 (`config/tariff_g13.json`)** | Dodano kolektor `scripts/collect_pse.py` (15-min RCE w PLN/MWh i PLN/kWh) oraz ustrukturyzowany plik `config/tariff_g13.json` z dokładnymi stawkami z faktury 2026 (0,6257 / 0,9048 / 1,4960 zł/kWh brutto) i narzędzie `evaluate_g13_arbitrage`. Wyłączono `output_schema` w trybie czatu dla czytelności Markdown i mniejszej latencji. |
+| 2026-12-05 | **Milestone 3 (`v1.3.0`): Deterministyczny planer dobowy (`build_daily_energy_plan`)** | Przeniesienie logiki łączenia G13 (import), PSE RCE (eksport) i prognozy Open-Meteo do deterministycznego narzędzia w Pythonie + twarda reguła domenowa w `instruction` agenta (eliminuje mylenie RCE z G13). Pokryte unit testami (`tests/test_tools.py`). |
 
 ## Uruchamianie
 

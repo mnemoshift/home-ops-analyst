@@ -145,3 +145,25 @@ docker compose exec collector python scripts/collect_pse.py
 tail -n 20 /home/jarek/data/home-ops-analyst/weather_cron.log
 tail -n 20 /home/jarek/data/home-ops-analyst/pse_cron.log
 ```
+
+---
+
+## 7. Sterowanie falownikiem Solplanet (`v2.0.0` — Human-in-the-Loop)
+
+Zapis harmonogramu do falownika (`POST /setting.cgi`) jest **domyślnie wyłączony** przez kill-switch w `.env`:
+
+```env
+SOLPLANET_WRITE_ENABLED=false
+```
+
+### Włączenie trybu produkcyjnego (zapis na falownik po ręcznym zatwierdzeniu w UI)
+1. Ustaw w `.env` na malince:
+   ```env
+   SOLPLANET_WRITE_ENABLED=true
+   ```
+2. Przeładuj zmienne środowiskowe kontenera `agent` (samo `restart` nie wystarczy!):
+   ```bash
+   docker compose up -d --force-recreate agent
+   ```
+3. Każdy zapis nadal wymaga **jawnego kliknięcia Approve w ADK Web UI** (`adk_request_confirmation`) i podlega twardej ochronie EEPROM (maks. 1 zapis na godzinę) oraz limitom mocy (`Pin <= 9000 W`, `Pout <= 5000 W`).
+4. Aby natychmiast wrócić do trybu bezpiecznego (dry-run), ustaw `SOLPLANET_WRITE_ENABLED=false` i powtórz `docker compose up -d --force-recreate agent`.

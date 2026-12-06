@@ -2,11 +2,20 @@ import json
 import os
 import sqlite3
 import statistics
+import time
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from google.adk.tools import ToolContext
+
+from .solplanet import (
+    WEEKDAY_TO_SOLPLANET_KEY,
+    build_discharge_slots_for_hours,
+    fetch_inverter_state,
+    pack_day_slots,
+    push_inverter_define,
+)
 
 DB_PATH = Path(os.getenv("DB_PATH", "data/home_ops.db"))
 
@@ -346,4 +355,174 @@ def build_daily_energy_plan(
         "battery_g13_plan": battery_g13_plan,
         "pv_rce_plan": pv_rce_plan,
         "heat_pump_plan": heat_pump_plan,
+    }
+
+
+def get_inverter_schedule() -> dict[str, Any]:
+    """Read and decode the current Solplanet ASW10kH-T3 battery mode and custom schedule (read-only)."""
+    try:
+        state = fetch_inverter_state()
+    except Exception as err:
+        return {"status": "error", "message": f"Failed to reach Solplanet inverter: {err}"}
+
+    return {
+        "status": "ok",
+        "sn": state["sn"],
+        "active_mod_r": state["mod_r"],
+        "active_work_mode": state["work_mode"],
+        "charge_max_soc": state["charge_max_soc"],
+        "discharge_max_soc": state["discharge_max_soc"],
+        "pin_w": state["pin_w"],
+        "pout_w": state["pout_w"],
+        "custom_schedule": state["custom_schedule"],
+    }
+
+
+def preview_solplanet_schedule(
+    target_date: str | None = None,
+    min_pv_radiation_wm2: float = 150.0,
+) -> dict[str, Any]:
+    """Dry-run: propose Solplanet Custom Mode (mod_r=4) discharge slots for target_date from PSE RCE + weather.
+
+    Does NOT write anything to the inverter. Returns a diff (current vs proposed) and the exact
+    setting.cgi payload that would be sent after user approval.
+
+    Args:
+        target_date: Date in YYYY-MM-DD format (defaults to tomorrow if PSE RCE exists, else today).
+        min_pv_radiation_wm2: Minimum peak solar radiation [W/m²] to activate RCE PV-shifting slots.
+    """
+    try:
+        inv_state = fetch_inverter_state()
+    except Exception as err:
+        return {"status": "error", "message": f"Failed to reach Solplanet inverter: {err}"}
+
+    with sqlite3.connect(DB_PATH, timeout=10.0) as conn:
+        if target_date:
+            plan_date = date.fromisoformat(target_date)
+        else:
+            tomorrow = date.today() + timedelta(days=1)
+            has_tomorrow = conn.execute(
+                "SELECT 1 FROM pse_rce_prices WHERE business_date = ? LIMIT 1",
+                (tomorrow.isoformat(),),
+            ).fetchone()
+            plan_date = tomorrow if has_tomorrow else date.today()
+
+        date_str = plan_date.isoformat()
+        max_rad_row = conn.execute(
+            "SELECT max(shortwave_radiation_wm2) FROM weather_hourly WHERE substr(recorded_at, 1, 10) = ?",
+            (date_str,),
+        ).fetchone()
+        max_rad = float(max_rad_row[0]) if max_rad_row and max_rad_row[0] is not None else 0.0
+
+        rce_rows = conn.execute(
+            """
+            SELECT CAST(substr(local_period, 1, 2) AS INTEGER) AS hour_local,
+                   round(avg(rce_pln_kwh), 4) AS avg_rce
+            FROM pse_rce_prices
+            WHERE business_date = ?
+            GROUP BY hour_local
+            ORDER BY hour_local
+            """,
+            (date_str,),
+        ).fetchall()
+
+    day_key = WEEKDAY_TO_SOLPLANET_KEY[plan_date.weekday()]
+    current_slots = inv_state["custom_schedule"].get(day_key, [])
+
+    if not rce_rows:
+        return {"status": "error", "message": f"No PSE RCE prices in DB for {date_str}."}
+
+    # Godziny dzienne PV (06:00-15:00): szukamy dołka RCE i blokujemy ładowanie (mode_code=3) przed dołkiem,
+    # gdy cena RCE jest powyżej mediany godzin dziennych.
+    daytime_rce = [(h, p) for h, p in rce_rows if 6 <= h <= 15]
+    if max_rad < min_pv_radiation_wm2 or not daytime_rce:
+        proposed_slots = []
+        rationale = (
+            f"Prognozowane maks. nasłonecznienie ({max_rad} W/m²) poniżej progu {min_pv_radiation_wm2} W/m² — "
+            "brak potrzeby blokowania ładowania PV przed dołkiem RCE (zostaw pusty harmonogram lub tryb G13 TOU)."
+        )
+    else:
+        trough_hour = min(daytime_rce, key=lambda x: x[1])[0]
+        median_rce = statistics.median(p for _, p in daytime_rce)
+        discharge_hours = [h for h, p in daytime_rce if h < trough_hour and p >= median_rce]
+        proposed_slots = build_discharge_slots_for_hours(discharge_hours, mode_code=3)
+        rationale = (
+            f"Maks. nasłonecznienie {max_rad} W/m², dołek RCE w godzinie {trough_hour:02d}:00 "
+            f"(mediana dzienna {median_rce:.4f} zł/kWh). Proponowane bloki Rozładowywanie (mode=3) "
+            f"dla godzin {discharge_hours}, aby ładować baterię dopiero w dołku RCE."
+        )
+
+    proposed_define = dict(inv_state["raw_define"])
+    proposed_define[day_key] = pack_day_slots(proposed_slots)
+
+    return {
+        "status": "ok",
+        "dry_run": True,
+        "plan_date": date_str,
+        "solplanet_day_key": day_key,
+        "active_work_mode": inv_state["work_mode"],
+        "rationale": rationale,
+        "diff": {
+            "current_slots": current_slots,
+            "proposed_slots": [s.to_dict() for s in proposed_slots],
+        },
+        "proposed_setting_cgi_payload": {
+            "device": 4,
+            "action": "setdefine",
+            "value": {**proposed_define, "sn": inv_state["sn"]},
+        },
+    }
+
+def apply_solplanet_schedule(
+    tool_context: ToolContext,
+    target_date: str | None = None,
+    min_pv_radiation_wm2: float = 150.0,
+) -> dict[str, Any]:
+    """Apply proposed Solplanet Custom Mode schedule for target_date with mandatory Human-in-the-Loop approval.
+
+    Args:
+        target_date: Date in YYYY-MM-DD format (defaults to tomorrow if PSE RCE exists, else today).
+        min_pv_radiation_wm2: Minimum peak solar radiation [W/m²] to activate RCE PV-shifting slots.
+    """
+    preview = preview_solplanet_schedule(
+        target_date=target_date,
+        min_pv_radiation_wm2=min_pv_radiation_wm2,
+    )
+    if preview.get("status") != "ok":
+        return preview
+
+    confirmation = tool_context.tool_confirmation
+    if confirmation is None:
+        tool_context.request_confirmation(
+            hint=(
+                f"Zatwierdź zapis harmonogramu Solplanet (Tryb niestandardowy) na "
+                f"{preview['plan_date']} ({preview['solplanet_day_key']}): "
+                f"{preview['diff']['current_slots']} -> {preview['diff']['proposed_slots']}"
+            ),
+            payload=preview["proposed_setting_cgi_payload"],
+        )
+        return {
+            "status": "pending_confirmation",
+            "message": "Awaiting explicit user approval before writing to Solplanet inverter.",
+            "diff": preview["diff"],
+        }
+
+    if not confirmation.confirmed:
+        return {
+            "status": "rejected",
+            "message": "User rejected the inverter schedule update. No changes were written.",
+        }
+
+    try:
+        result = push_inverter_define(preview["proposed_setting_cgi_payload"])
+    except Exception as err:
+        return {"status": "error", "message": f"Failed to write Solplanet schedule: {err}"}
+
+    tool_context.state["last_solplanet_write_ts"] = time.time()
+    return {
+        "status": "applied",
+        "plan_date": preview["plan_date"],
+        "solplanet_day_key": preview["solplanet_day_key"],
+        "diff": preview["diff"],
+        "inverter_response": result,
     }

@@ -6,14 +6,17 @@ from google.adk.models import BaseLlm, Gemini
 from google.adk.models.lite_llm import LiteLlm
 from google.genai import types
 
-from .callbacks import sql_safety_guardrail
+from .callbacks import solplanet_write_guardrail, sql_safety_guardrail
 from .schemas import AnalysisReport
 from .tools import (
+    apply_solplanet_schedule,
     build_daily_energy_plan,
     compute_column_stats,
     compute_correlation,
     evaluate_g13_arbitrage,
     get_database_schema,
+    get_inverter_schedule,
+    preview_solplanet_schedule,
     run_sql_query,
 )
 
@@ -49,8 +52,8 @@ root_agent = LlmAgent(
         "For daily planning questions (battery, PV priority, heat pump/CWU schedule), "
         "always call build_daily_energy_plan first. "
     ),
-    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation, evaluate_g13_arbitrage, build_daily_energy_plan],
-    before_tool_callback=sql_safety_guardrail,
+    tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation, evaluate_g13_arbitrage, build_daily_energy_plan, preview_solplanet_schedule, get_inverter_schedule, apply_solplanet_schedule],
+    before_tool_callback=[sql_safety_guardrail,solplanet_write_guardrail],
     # output_schema=AnalysisReport,
     output_key="latest_report",
 )

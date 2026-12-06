@@ -16,7 +16,10 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
   - `compute_correlation(column_x, column_y, tool_context)` — liczy korelację Pearsona między dwiema kolumnami numerycznymi z `temp:last_query_rows`.
   - `evaluate_g13_arbitrage(...)` — deterministyczny kalkulator opłacalności arbitrażu G13 (uwzględniający sprawność baterii i sezon lato/zima z `config/tariff_g13.json`).
   - `build_daily_energy_plan(target_date, backup_soc_floor_pct)` — deterministyczny planer dobowy łączący G13 (import), Open-Meteo (PV) i PSE RCE (eksport) z osobnym planem dla baterii, PV i pompy ciepła/CWU.
-- **Guardrails:** `home_ops_analyst/callbacks.py` (`sql_safety_guardrail` podpięty jako `before_tool_callback`) deterministycznie blokuje zapytania inne niż pojedynczy `SELECT`/`WITH` oraz zakazane słowa kluczowe (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, itp.).
+  - `get_inverter_schedule()` / `preview_solplanet_schedule()` / `apply_solplanet_schedule()` — odczyt, podgląd (dry-run + diff) i bezpieczny zapis harmonogramu Trybu niestandardowego (`mod_r=4`) falownika **Solplanet ASW10kH-T3** z obowiązkowym **ADK Human-in-the-Loop (`request_confirmation`)** (`home_ops_analyst/solplanet.py`, opis API w [docs/solplanet_api.md](docs/solplanet_api.md)).
+- **Guardrails:** `home_ops_analyst/callbacks.py` (`before_tool_callback=[sql_safety_guardrail, solplanet_write_guardrail]`):
+  - `sql_safety_guardrail` — deterministycznie blokuje zapytania inne niż pojedynczy `SELECT`/`WITH` oraz zakazane słowa kluczowe (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, itp.).
+  - `solplanet_write_guardrail` — egzekwuje kill-switch `SOLPLANET_WRITE_ENABLED` (domyślnie `false`) oraz cooldown `3600 s` (ochrona pamięci EEPROM falownika).
 
 ## Dziennik decyzji architektonicznych (Decision Log)
 
@@ -32,6 +35,7 @@ Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.1
 | 2026-12-05 | **Milestone 1 (`v1.1.0`): `weather_hourly` (Open-Meteo) jako batch przez `docker compose exec -T`** | Dane godzinowe w UTC (`UPSERT` na `recorded_at PRIMARY KEY`) spójne z `solar_metrics`. Uruchamianie skryptów batchowych z `cron` wewnątrz działającego kontenera `collector` zachowuje jedno źródło prawdy (`DB_PATH=/app/data/home_ops.db`) i eliminuje konflikty uprawnień `root:root` vs host na SQLite. |
 | 2026-12-05 | **Milestone 2 (`v1.2.0`): Ceny PSE RCE + konfiguracja Tauron G13 (`config/tariff_g13.json`)** | Dodano kolektor `scripts/collect_pse.py` (15-min RCE w PLN/MWh i PLN/kWh) oraz ustrukturyzowany plik `config/tariff_g13.json` z dokładnymi stawkami z faktury 2026 (0,6257 / 0,9048 / 1,4960 zł/kWh brutto) i narzędzie `evaluate_g13_arbitrage`. Wyłączono `output_schema` w trybie czatu dla czytelności Markdown i mniejszej latencji. |
 | 2026-12-05 | **Milestone 3 (`v1.3.0`): Deterministyczny planer dobowy (`build_daily_energy_plan`)** | Przeniesienie logiki łączenia G13 (import), PSE RCE (eksport) i prognozy Open-Meteo do deterministycznego narzędzia w Pythonie + twarda reguła domenowa w `instruction` agenta (eliminuje mylenie RCE z G13). Pokryte unit testami (`tests/test_tools.py`). |
+| 2026-12-06 | **Milestone 4 (`v2.0.0`): Sterowanie Solplanet ASW10kH-T3 + ADK Human-in-the-Loop (`request_confirmation`)** | Zdekodowano lokalne API `getdefine.cgi` / `setting.cgi` (6 slotów/dzień, kodowanie bitowe 32-bit, limit 240 min/slot). Zapis do falownika chroniony warstwowo: twarde limity mocy (`Pin <= 9000W`, `Pout <= 5000W`), ADK `request_confirmation`, kill-switch `SOLPLANET_WRITE_ENABLED=false` i cooldown EEPROM 1h w `before_tool_callback`. |
 
 ## Uruchamianie
 

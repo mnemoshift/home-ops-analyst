@@ -63,3 +63,16 @@ uv run adk web
   GOOGLE_MODEL_NAME=gemini-2.5-flash
   GOOGLE_API_KEY=...
   ```
+
+## Backlog (Wiosna / `v2.1+`)
+
+1. **Dynamiczne przełączanie trybów pracy falownika (`mod_r = 4 ↔ 5`):**
+   - Narzędzie `set_inverter_work_mode` (`POST /setting.cgi`, `action: "setbattery"`) chronione przez ADK HITL (`request_confirmation`) + guardrail EEPROM.
+   - Automatyczny wybór strategii na kolejny dzień: **dni słoneczne** → `mod_r = 4` (Tryb niestandardowy + sloty `setdefine` pod dołek PSE RCE); **pochmurne dni robocze** → `mod_r = 5` (Tryb TOU z gotowym harmonogramem G13 `13:05–15:55` → `16:00–21:00`).
+2. **Codzienny automat (cron `14:35`) + mobilny interfejs HITL:**
+   - Uruchamianie planera codziennie po publikacji cen PSE RCE na jutro i wysyłanie podsumowania + diffu z przyciskami **Zatwierdź / Odrzuć** (np. Telegram Bot / Home Assistant) zamiast ręcznego wchodzenia w ADK Web UI.
+3. **Koszt degradacji baterii w kalkulatorze:**
+   - Dodanie parametru `battery_degradation_pln_kwh` (np. `0.33 zł/kWh` dla LFP 6000 cykli) do `config/tariff_g13.json` i `evaluate_g13_arbitrage`, aby deterministycznie odfiltrowywać nieopłacalne cykle (jak szczyt poranny G13).
+4. **Telemetria pompy ciepła (Panasonic Aquarea 9kW):**
+   - Podpięcie odczytów mocy/CWU/CO (np. HeishaMon) do osobnej tabeli w `home_ops.db` w celu pełnej weryfikacji oszczędności.
+

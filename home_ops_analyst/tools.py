@@ -501,6 +501,7 @@ def apply_solplanet_schedule(
             ),
             payload=preview["proposed_setting_cgi_payload"],
         )
+        tool_context.actions.skip_summarization = True
         return {
             "status": "pending_confirmation",
             "message": "Awaiting explicit user approval before writing to Solplanet inverter.",

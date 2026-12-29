@@ -1,6 +1,9 @@
 # Home Ops Analyst (Google ADK — Projekt 1)
 
-Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.15+)**, podpięty do bazy **SQLite** z realnymi danymi operacyjnymi z domu (telemetria fotowoltaiki Solplanet, a docelowo pogoda Open-Meteo i monitoring sieci).
+Lokalny agent analityczny (**Data & Ops Analyst**) zbudowany w **Google ADK (2.15+)**, podpięty do bazy **SQLite** z realnymi danymi operacyjnymi z domu (telemetria fotowoltaiki Solplanet, pogoda Open-Meteo, ceny eksportu PSE RCE oraz taryfa Tauron G13).
+
+> **Masz inny falownik, inną taryfę albo inny model AI?**  
+> Nie przepisuj kodu ręcznie. Traktuj to repozytorium jako architekturę referencyjną - zobacz **[BLUEPRINT.md](BLUEPRINT.md)**, gdzie znajdziesz gotowy Starter Prompt dla swojego agenta kodującego (Antigravity, Claude Code, OpenCode) oraz 6 niezmienników bezpieczeństwa do zachowania w Twojej wersji.
 
 ## Architektura i aktualny stan
 

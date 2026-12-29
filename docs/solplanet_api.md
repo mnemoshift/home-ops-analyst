@@ -1,6 +1,6 @@
 # Solplanet ASW10kH-T3 — Lokalne API LAN (port 8484) i tryby pracy baterii
 
-Dokumentacja robocza oparta na realnych odczytach z falownika **`ASW10kH-T3`** (`192.168.200.200:8484`, SN: `YOUR_INVERTER_SN`, FW: `V610-05001-06.000`, bateria AISWEI 5× moduł = `12,81 kWh`).
+Dokumentacja robocza oparta na realnych odczytach z falownika **`ASW10kH-T3`** (`192.168.200.200:8484`, `SN` przekazywany przez `SOLPLANET_SN` w `.env`, FW: `V610-05001-06.000`, bateria AISWEI 5× moduł = `12,81 kWh`).
 
 ---
 

@@ -9,6 +9,7 @@ from home_ops_analyst.solplanet import (
     build_discharge_slots_for_hours,
     decode_slot,
     encode_slot,
+    fetch_inverter_state,
     pack_day_slots,
     validate_define_payload,
 )
@@ -66,3 +67,9 @@ def test_guardrail_enforces_eeprom_cooldown(monkeypatch: pytest.MonkeyPatch) -> 
     assert res is not None
     assert res["status"] == "blocked"
     assert "EEPROM" in res["reason"]
+
+
+def test_fetch_inverter_state_requires_solplanet_sn(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SOLPLANET_SN", "")
+    with pytest.raises(ValueError, match="SOLPLANET_SN is not set"):
+        fetch_inverter_state()

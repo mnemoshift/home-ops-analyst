@@ -8,10 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+load_dotenv()
+
 SOLPLANET_HOST = os.getenv("SOLPLANET_HOST", "http://192.168.200.200:8484")
-SOLPLANET_SN = os.getenv("SOLPLANET_SN", "YOUR_INVERTER_SN")
+SOLPLANET_SN = os.getenv("SOLPLANET_SN", "")
 
 DEFAULT_DB_PATH = Path(os.getenv("DB_PATH", "data/home_ops.db"))
 
@@ -86,8 +89,11 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 def fetch_device(client: httpx.Client, device: int) -> dict[str, Any]:
+    sn = os.getenv("SOLPLANET_SN", SOLPLANET_SN).strip()
+    if not sn:
+        raise RuntimeError("SOLPLANET_SN is not set. Configure SOLPLANET_SN in .env.")
     url = f"{SOLPLANET_HOST}/getdevdata.cgi"
-    response = client.get(url, params={"device": device, "sn": SOLPLANET_SN})
+    response = client.get(url, params={"device": device, "sn": sn})
     response.raise_for_status()
     return response.json()
 

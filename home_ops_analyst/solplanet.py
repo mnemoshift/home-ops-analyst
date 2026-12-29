@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 
 SOLPLANET_HOST = os.getenv("SOLPLANET_HOST", "http://192.168.200.200:8484")
-SOLPLANET_SN = os.getenv("SOLPLANET_SN", "YOUR_INVERTER_SN")
+SOLPLANET_SN = os.getenv("SOLPLANET_SN", "")
 
 # Dokładne klucze z firmware ASW10kH-T3 (uwaga na literówki Tus / Wen!)
 WEEKDAY_TO_SOLPLANET_KEY: dict[int, str] = {
@@ -113,7 +113,9 @@ def build_discharge_slots_for_hours(hours: list[int], mode_code: int = 3) -> lis
 def fetch_inverter_state() -> dict[str, Any]:
     """Read-only fetch of battery mode (getdev.cgi) and custom schedule (getdefine.cgi)."""
     host = os.getenv("SOLPLANET_HOST", SOLPLANET_HOST).rstrip("/")
-    sn = os.getenv("SOLPLANET_SN", SOLPLANET_SN)
+    sn = os.getenv("SOLPLANET_SN", SOLPLANET_SN).strip()
+    if not sn:
+        raise ValueError("SOLPLANET_SN is not set. Configure SOLPLANET_SN in .env.")
     with httpx.Client(timeout=5.0) as client:
         dev = client.get(f"{host}/getdev.cgi", params={"device": 4, "sn": sn})
         dev.raise_for_status()

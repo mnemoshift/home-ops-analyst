@@ -22,6 +22,8 @@ Dokumentacja robocza oparta na realnych odczytach z falownika **`ASW10kH-T3`** (
 - `GET /getdev.cgi?device=4&sn=<SN>` — aktywny tryb (`mod_r`), limity (`charge_max`, `discharge_max`), pojemność baterii (`capacity: 12810`).
 - `GET /getdevdata.cgi?device=2|3|4&sn=<SN>` — bieżąca telemetria falownika (2), licznika (3), baterii (4).
 - `GET /getdefine.cgi?device=4&sn=<SN>` — harmonogram **Trybu niestandardowego (`mod_r = 4`)**:
+  > **Ważne (zweryfikowane na żywo na Ai-Dongle `V610-50064-09.000`, `protocol: V2.2`):** lokalne API HTTP na porcie `8484` **NIE posiada** endpointu do odczytu/zapisu slotów **Trybu 5 (`time_of_use`)** (`getschedule.cgi`, `gettou.cgi`, `getplan.cgi`, `gettouinfo.cgi` zwracają `404`). Sloty Trybu 5 zarządzane są przez aplikację/chmurę Solplanet. Dlatego `get_inverter_schedule()` jawnie zwraca `tou_schedule_visible: false` przy `mod_r = 5`.
+  > **Uwaga na znaczenie pola `discharge_max` w `getdev.cgi?device=4`:** to **dolny próg zatrzymania rozładowania (min SoC)**, np. przy `charge_max=100` i `discharge_max=45` użyteczny zakres rozładowania wynosi `55%` (`100% -> 45%`, czyli ok. `7,05 kWh` z `12,81 kWh`). W `solplanet.py` mapujemy je jednoznacznie na `min_discharge_soc_pct` i `usable_soc_range_pct`.
   ```json
   {
     "Pin": 9000,

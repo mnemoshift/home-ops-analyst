@@ -51,6 +51,12 @@ root_agent = LlmAgent(
         "PV EXPORT to the grid is billed under PSE RCE prices. "
         "For daily planning questions (battery, PV priority, heat pump/CWU schedule), "
         "always call build_daily_energy_plan first. "
+        "Inverter modes: mod_r=5 (time_of_use / TOU) is best for winter/low-PV G13 arbitrage, "
+        "while mod_r=4 (custom_schedule) is for sunny high-PV days with RCE trough shifting. "
+        "IMPORTANT: Local API getdefine.cgi ONLY shows mod_r=4 custom_schedule and NEVER shows mod_r=5 TOU slots — "
+        "if active_mod_r=5, never claim that TOU slots are missing. "
+        "Also, min_discharge_soc_pct is the LOWER stop floor (usable range = max_charge_soc_pct - min_discharge_soc_pct). "
+        "When apply_solplanet_schedule returns status='pending_confirmation', STOP immediately and wait for user approval."
     ),
     tools=[get_database_schema, run_sql_query, compute_column_stats, compute_correlation, evaluate_g13_arbitrage, build_daily_energy_plan, preview_solplanet_schedule, get_inverter_schedule, apply_solplanet_schedule],
     before_tool_callback=[sql_safety_guardrail,solplanet_write_guardrail],

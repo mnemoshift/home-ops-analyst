@@ -6,6 +6,8 @@
   "effective_year": 2026,
   "notes": "Dokladne stawki zmienne brutto (VAT 23%) wyliczone z faktury Tauron G13 (10.2026): energia czynna + skladnik sieciowy zmienny + jakosciowa (0.03320) + OZE (0.00730) + kogeneracyjna (0.00300) netto * 1.23.",
   "battery_round_trip_efficiency": 0.88,
+  "battery_degradation_pln_kwh": 0.33,
+  "default_backup_soc_floor_pct": 45,
   "zones": {
     "peak_afternoon": {
       "tauron_code": 1,

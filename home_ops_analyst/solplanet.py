@@ -133,14 +133,41 @@ def fetch_inverter_state() -> dict[str, Any]:
         ]
 
     mod_r = int(dev_json.get("mod_r", -1))
+    work_mode = WORK_MODE_LABELS.get(mod_r, f"unknown_{mod_r}")
+    max_charge_soc = int(dev_json.get("charge_max", 100))
+    # UWAGA: pole 'discharge_max' w firmware Solplanet to DOLNY próg zatrzymania rozładowania (min SoC),
+    # czyli przy charge_max=100 i discharge_max=45 użyteczny zakres rozładowania wynosi 55% (100% -> 45%).
+    min_discharge_soc = int(dev_json.get("discharge_max", 45))
+    usable_soc_range = max(0, max_charge_soc - min_discharge_soc)
+    battery_info = dev_json.get("battery") or {}
+    capacity_wh = float(battery_info.get("capacity", 0) or 0)
+    capacity_kwh = round(capacity_wh / 1000.0, 2) if capacity_wh > 0 else None
+    usable_capacity_kwh = (
+        round(capacity_kwh * (usable_soc_range / 100.0), 2) if capacity_kwh is not None else None
+    )
+
+    tou_visible = False
+    visibility_note = (
+        "Active mode is Time-of-Use (mod_r=5). Local HTTP API (getdefine.cgi) ONLY exposes "
+        "Custom Mode (mod_r=4) slots and does NOT expose Time-of-Use (mod_r=5) slots. "
+        "Do NOT assume the inverter has no TOU schedule based on custom_schedule."
+        if mod_r == 5
+        else "Active mode uses custom_schedule (mod_r=4) or a schedule-free mode."
+    )
+
     return {
         "sn": sn,
         "mod_r": mod_r,
-        "work_mode": WORK_MODE_LABELS.get(mod_r, f"unknown_{mod_r}"),
-        "charge_max_soc": dev_json.get("charge_max"),
-        "discharge_max_soc": dev_json.get("discharge_max"),
+        "work_mode": work_mode,
+        "max_charge_soc_pct": max_charge_soc,
+        "min_discharge_soc_pct": min_discharge_soc,
+        "usable_soc_range_pct": usable_soc_range,
+        "battery_capacity_kwh": capacity_kwh,
+        "usable_capacity_kwh": usable_capacity_kwh,
         "pin_w": define_json.get("Pin"),
         "pout_w": define_json.get("Pout"),
+        "tou_schedule_visible": tou_visible,
+        "schedule_visibility_note": visibility_note,
         "custom_schedule": decoded_days,
         "raw_define": define_json,
     }

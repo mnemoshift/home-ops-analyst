@@ -37,12 +37,16 @@ def _seed_test_db(db_path: Path) -> None:
         )
 
 
-def test_evaluate_g13_arbitrage_is_profitable_for_default_config() -> None:
+def test_evaluate_g13_arbitrage_accounts_for_battery_degradation() -> None:
     res = tools.evaluate_g13_arbitrage()
     assert res["status"] == "ok"
+    # Afternoon peak (+0.785 gross - 0.33 degradation = +0.455) is profitable
     assert res["profitable_for_afternoon_peak"] is True
-    assert res["profitable_for_morning_peak"] is True
-    assert res["afternoon_peak_margin_pln_kwh"] > 0.7
+    assert res["afternoon_peak_gross_margin_pln_kwh"] > 0.7
+    assert res["afternoon_peak_net_after_degradation_pln_kwh"] > 0.4
+    # Morning peak (+0.194 gross - 0.33 degradation = -0.136) is NOT profitable after wear
+    assert res["profitable_for_morning_peak"] is False
+    assert res["morning_peak_net_after_degradation_pln_kwh"] < 0
 
 
 def test_build_daily_energy_plan_weekend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,17 +59,49 @@ def test_build_daily_energy_plan_weekend(tmp_path: Path, monkeypatch: pytest.Mon
     assert plan["day_type"] == "weekend"
     assert plan["season"] == "winter"
     assert plan["battery_g13_plan"]["grid_arbitrage_recommended"] is False
+    assert plan["battery_g13_plan"]["backup_soc_floor_pct"] == 45
+    assert plan["recommended_inverter_mode"]["mod_r"] == 5
     assert plan["pv_rce_plan"]["max_radiation_wm2"] == 220.0
 
 
-def test_build_daily_energy_plan_workday(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_daily_energy_plan_workday_single_afternoon_cycle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db_path = tmp_path / "test.db"
     _seed_test_db(db_path)
     monkeypatch.setattr(tools, "DB_PATH", db_path)
 
-    plan = tools.build_daily_energy_plan(target_date="2026-12-07", backup_soc_floor_pct=25)
+    plan = tools.build_daily_energy_plan(target_date="2026-12-07")
     assert plan["status"] == "ok"
     assert plan["day_type"] == "workday"
-    assert plan["battery_g13_plan"]["grid_arbitrage_recommended"] is True
-    assert plan["battery_g13_plan"]["backup_soc_floor_pct"] == 25
-    assert "16:00-21:00" in plan["battery_g13_plan"]["discharge_priority_windows_local"]
+    g13 = plan["battery_g13_plan"]
+    assert g13["grid_arbitrage_recommended"] is True
+    assert g13["backup_soc_floor_pct"] == 45
+    assert g13["charge_from_grid_windows_local"] == ["13:05-15:55"]
+    assert g13["discharge_priority_windows_local"] == ["16:00-21:00"]
+    assert plan["recommended_inverter_mode"]["mod_r"] == 5
+
+
+@pytest.mark.parametrize("alias", ["today", "TODAY", "dzisiaj", "tomorrow", "jutro"])
+def test_build_daily_energy_plan_accepts_date_aliases(
+    alias: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "test.db"
+    _seed_test_db(db_path)
+    monkeypatch.setattr(tools, "DB_PATH", db_path)
+
+    plan = tools.build_daily_energy_plan(target_date=alias)
+    assert plan["status"] == "ok"
+    assert len(plan["plan_date"]) == 10
+
+
+def test_build_daily_energy_plan_invalid_date_returns_error_not_exception(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "test.db"
+    _seed_test_db(db_path)
+    monkeypatch.setattr(tools, "DB_PATH", db_path)
+
+    plan = tools.build_daily_energy_plan(target_date="next-friday")
+    assert plan["status"] == "error"
+    assert "Invalid target_date" in plan["message"]
